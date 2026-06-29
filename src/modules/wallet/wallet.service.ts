@@ -5,11 +5,10 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import { AccountType, HoldStatus, Prisma } from '@prisma/client';
-import { formatMoney, toDecimal, toMoney, ZERO } from '../../common/money';
+import { getOrCreateClearingAccount } from '../../common/accounts';
+import { formatMoney, toMoney, ZERO } from '../../common/money';
 import { LedgerService } from '../ledger/ledger.service';
 import { PrismaService } from '../../prisma/prisma.service';
-
-const CLEARING_ACCOUNT_CODE = 'SYSTEM:CLEARING';
 
 export interface WalletBalance {
   walletId: string;
@@ -49,7 +48,7 @@ export class WalletService {
   async creditWallet(walletId: string, amountInput: string, reference: string) {
     const amount = toMoney(amountInput);
     const { wallet, account } = await this.findWalletWithAccount(walletId);
-    const clearingAccount = await this.getOrCreateClearingAccount(wallet.currency);
+    const clearingAccount = await getOrCreateClearingAccount(this.prisma, wallet.currency);
 
     const entry = await this.ledgerService.post({
       walletId,
@@ -71,9 +70,10 @@ export class WalletService {
 
   async getBalance(walletId: string): Promise<WalletBalance> {
     const { wallet, account } = await this.findWalletWithAccount(walletId);
+    const available = await this.getAvailableBalance(walletId, account.id);
+
     const ledgerBalance = await this.ledgerService.getAccountBalance(account.id);
     const pending = await this.getActiveHoldTotal(walletId);
-    const available = ledgerBalance.minus(pending);
 
     return {
       walletId,
@@ -84,19 +84,39 @@ export class WalletService {
     };
   }
 
-  async createHold(walletId: string, amountInput: string, reference?: string) {
+  async getAvailableBalance(
+    walletId: string,
+    accountId?: string,
+    tx?: Prisma.TransactionClient,
+  ): Promise<Prisma.Decimal> {
+    const client = tx ?? this.prisma;
+    const resolvedAccountId =
+      accountId ?? (await this.findWalletWithAccount(walletId, client)).account.id;
+
+    const ledgerBalance = await this.ledgerService.getAccountBalance(resolvedAccountId, tx);
+    const pending = await this.getActiveHoldTotal(walletId, tx);
+
+    return ledgerBalance.minus(pending);
+  }
+
+  async createHold(
+    walletId: string,
+    amountInput: string,
+    reference?: string,
+    tx?: Prisma.TransactionClient,
+  ) {
     const amount = toMoney(amountInput);
-    const { wallet } = await this.findWalletWithAccount(walletId);
-    const balance = await this.getBalance(walletId);
-    const available = toDecimal(balance.available);
+    const client = tx ?? this.prisma;
+    const { wallet, account } = await this.findWalletWithAccount(walletId, client);
+    const available = await this.getAvailableBalance(wallet.id, account.id, tx);
 
     if (available.lt(amount)) {
       throw new BadRequestException(
-        `Insufficient available balance: available=${balance.available} requested=${formatMoney(amount)}`,
+        `Insufficient available balance: available=${formatMoney(available)} requested=${formatMoney(amount)}`,
       );
     }
 
-    const hold = await this.prisma.hold.create({
+    const hold = await client.hold.create({
       data: {
         walletId: wallet.id,
         amount,
@@ -114,8 +134,9 @@ export class WalletService {
     };
   }
 
-  async releaseHold(holdId: string) {
-    const hold = await this.prisma.hold.findUnique({ where: { id: holdId } });
+  async releaseHold(holdId: string, tx?: Prisma.TransactionClient) {
+    const client = tx ?? this.prisma;
+    const hold = await client.hold.findUnique({ where: { id: holdId } });
 
     if (!hold) {
       throw new NotFoundException(`Hold ${holdId} not found`);
@@ -125,7 +146,7 @@ export class WalletService {
       throw new ConflictException(`Hold ${holdId} is already released`);
     }
 
-    const released = await this.prisma.hold.update({
+    const released = await client.hold.update({
       where: { id: holdId },
       data: {
         status: HoldStatus.RELEASED,
@@ -142,8 +163,11 @@ export class WalletService {
     };
   }
 
-  private async findWalletWithAccount(walletId: string) {
-    const wallet = await this.prisma.wallet.findUnique({
+  private async findWalletWithAccount(
+    walletId: string,
+    client: Prisma.TransactionClient | PrismaService = this.prisma,
+  ) {
+    const wallet = await client.wallet.findUnique({
       where: { id: walletId },
       include: { account: true },
     });
@@ -156,27 +180,12 @@ export class WalletService {
     return { wallet, account };
   }
 
-  private async getOrCreateClearingAccount(currency: string) {
-    const existing = await this.prisma.account.findUnique({
-      where: { code: CLEARING_ACCOUNT_CODE },
-    });
-
-    if (existing) {
-      return existing;
-    }
-
-    return this.prisma.account.create({
-      data: {
-        code: CLEARING_ACCOUNT_CODE,
-        name: 'System Clearing',
-        type: AccountType.ASSET,
-        currency,
-      },
-    });
-  }
-
-  private async getActiveHoldTotal(walletId: string): Promise<Prisma.Decimal> {
-    const totals = await this.prisma.hold.aggregate({
+  private async getActiveHoldTotal(
+    walletId: string,
+    tx?: Prisma.TransactionClient,
+  ): Promise<Prisma.Decimal> {
+    const client = tx ?? this.prisma;
+    const totals = await client.hold.aggregate({
       where: { walletId, status: HoldStatus.ACTIVE },
       _sum: { amount: true },
     });

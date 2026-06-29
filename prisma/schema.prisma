@@ -16,6 +16,32 @@ enum HoldStatus {
   RELEASED
 }
 
+enum WebhookEventStatus {
+  RECEIVED
+  PROCESSING
+  PROCESSED
+  FAILED
+}
+
+enum OutboxStatus {
+  PENDING
+  PROCESSED
+  FAILED
+}
+
+enum PayoutBatchStatus {
+  DRAFT
+  SUBMITTED
+  SETTLED
+  FAILED
+}
+
+enum PayoutItemStatus {
+  PENDING
+  PAID
+  FAILED
+}
+
 model Wallet {
   id        String   @id @default(uuid())
   ownerId   String
@@ -26,6 +52,8 @@ model Wallet {
   account        Account?
   journalEntries JournalEntry[]
   holds          Hold[]
+  payoutBatches  PayoutBatch[]
+  webhookEvents  WebhookEvent[]
 
   @@index([ownerId])
 }
@@ -53,6 +81,7 @@ model JournalEntry {
   wallet Wallet        @relation(fields: [walletId], references: [id])
   lines  JournalLine[]
 
+  @@unique([walletId, reference])
   @@index([walletId])
   @@index([reference])
 }
@@ -83,4 +112,70 @@ model Hold {
   wallet Wallet @relation(fields: [walletId], references: [id])
 
   @@index([walletId, status])
+}
+
+model WebhookEvent {
+  id              String             @id @default(uuid())
+  providerEventId String             @unique
+  provider        String             @default("paystack")
+  eventType       String
+  payload         Json
+  status          WebhookEventStatus @default(RECEIVED)
+  walletId        String?
+  errorMessage    String?
+  createdAt       DateTime           @default(now())
+  processedAt     DateTime?
+
+  wallet Wallet?       @relation(fields: [walletId], references: [id])
+  outbox OutboxMessage?
+
+  @@index([status])
+}
+
+model OutboxMessage {
+  id             String       @id @default(uuid())
+  webhookEventId String       @unique
+  eventType      String
+  payload        Json
+  status         OutboxStatus @default(PENDING)
+  attempts       Int          @default(0)
+  errorMessage   String?
+  createdAt      DateTime     @default(now())
+  processedAt    DateTime?
+
+  webhookEvent WebhookEvent @relation(fields: [webhookEventId], references: [id], onDelete: Cascade)
+
+  @@index([status])
+}
+
+model PayoutBatch {
+  id          String            @id @default(uuid())
+  walletId    String
+  status      PayoutBatchStatus @default(DRAFT)
+  totalAmount Decimal           @db.Decimal(19, 4)
+  holdId      String?
+  providerRef String?
+  createdAt   DateTime          @default(now())
+  updatedAt   DateTime          @updatedAt
+  submittedAt DateTime?
+  settledAt   DateTime?
+
+  wallet Wallet       @relation(fields: [walletId], references: [id])
+  items  PayoutItem[]
+
+  @@index([walletId])
+  @@index([status])
+}
+
+model PayoutItem {
+  id          String           @id @default(uuid())
+  batchId     String
+  beneficiary String
+  amount      Decimal          @db.Decimal(19, 4)
+  status      PayoutItemStatus @default(PENDING)
+  providerRef String?
+
+  batch PayoutBatch @relation(fields: [batchId], references: [id], onDelete: Cascade)
+
+  @@index([batchId])
 }

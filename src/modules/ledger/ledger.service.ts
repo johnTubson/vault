@@ -14,7 +14,9 @@ export interface PostJournalInput {
 export class LedgerService {
   constructor(private readonly prisma: PrismaService) {}
 
-  async post(input: PostJournalInput) {
+  async post(input: PostJournalInput, tx?: Prisma.TransactionClient) {
+    const client = tx ?? this.prisma;
+
     let normalizedLines: {
       accountId: string;
       debit: Prisma.Decimal;
@@ -30,21 +32,41 @@ export class LedgerService {
       throw error;
     }
 
-    return this.prisma.journalEntry.create({
-      data: {
-        walletId: input.walletId,
-        reference: input.reference,
-        description: input.description,
-        lines: {
-          create: normalizedLines,
+    try {
+      return await client.journalEntry.create({
+        data: {
+          walletId: input.walletId,
+          reference: input.reference,
+          description: input.description,
+          lines: {
+            create: normalizedLines,
+          },
         },
-      },
-      include: { lines: true },
-    });
+        include: { lines: true },
+      });
+    } catch (error) {
+      if (
+        error instanceof Prisma.PrismaClientKnownRequestError &&
+        error.code === 'P2002'
+      ) {
+        const existing = await client.journalEntry.findFirst({
+          where: { walletId: input.walletId, reference: input.reference },
+          include: { lines: true },
+        });
+        if (existing) {
+          return existing;
+        }
+      }
+      throw error;
+    }
   }
 
-  async getAccountBalance(accountId: string): Promise<Prisma.Decimal> {
-    const totals = await this.prisma.journalLine.aggregate({
+  async getAccountBalance(
+    accountId: string,
+    tx?: Prisma.TransactionClient,
+  ): Promise<Prisma.Decimal> {
+    const client = tx ?? this.prisma;
+    const totals = await client.journalLine.aggregate({
       where: { accountId },
       _sum: { debit: true, credit: true },
     });
