@@ -6,10 +6,81 @@ datasource db {
   provider = "postgresql"
 }
 
+enum AccountType {
+  ASSET
+  LIABILITY
+}
+
+enum HoldStatus {
+  ACTIVE
+  RELEASED
+}
+
 model Wallet {
   id        String   @id @default(uuid())
   ownerId   String
   currency  String   @default("NGN")
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
+
+  account        Account?
+  journalEntries JournalEntry[]
+  holds          Hold[]
+
+  @@index([ownerId])
+}
+
+model Account {
+  id        String      @id @default(uuid())
+  walletId  String?     @unique
+  code      String      @unique
+  name      String
+  type      AccountType
+  currency  String      @default("NGN")
+  createdAt DateTime    @default(now())
+
+  wallet       Wallet?       @relation(fields: [walletId], references: [id], onDelete: Cascade)
+  journalLines JournalLine[]
+}
+
+model JournalEntry {
+  id          String   @id @default(uuid())
+  walletId    String
+  reference   String
+  description String?
+  postedAt    DateTime @default(now())
+
+  wallet Wallet        @relation(fields: [walletId], references: [id])
+  lines  JournalLine[]
+
+  @@index([walletId])
+  @@index([reference])
+}
+
+model JournalLine {
+  id        String  @id @default(uuid())
+  entryId   String
+  accountId String
+  debit     Decimal @default(0) @db.Decimal(19, 4)
+  credit    Decimal @default(0) @db.Decimal(19, 4)
+
+  entry   JournalEntry @relation(fields: [entryId], references: [id], onDelete: Cascade)
+  account Account      @relation(fields: [accountId], references: [id])
+
+  @@index([entryId])
+  @@index([accountId])
+}
+
+model Hold {
+  id         String     @id @default(uuid())
+  walletId   String
+  amount     Decimal    @db.Decimal(19, 4)
+  reference  String?
+  status     HoldStatus @default(ACTIVE)
+  createdAt  DateTime   @default(now())
+  releasedAt DateTime?
+
+  wallet Wallet @relation(fields: [walletId], references: [id])
+
+  @@index([walletId, status])
 }

@@ -21,8 +21,10 @@ export async function startTestContainers(): Promise<TestContainers> {
   const databaseUrl = postgres.getConnectionUri().replace(/^postgres:\/\//, 'postgresql://');
   const redisUrl = redis.getConnectionUrl();
 
+  process.env.NODE_ENV = 'test';
   process.env.DATABASE_URL = databaseUrl;
   process.env.REDIS_URL = redisUrl;
+  process.env.PAYSTACK_WEBHOOK_SECRET = 'demo-secret-change-me';
 
   return { postgres, redis, databaseUrl, redisUrl };
 }
