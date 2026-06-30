@@ -18,7 +18,11 @@ const DEMO_WALLETS: DemoWallet[] = [
   {
     ownerId: 'demo-merchant',
     credits: [
-      { reference: 'seed-opening-credit', amount: '25000.0000', description: 'Opening merchant balance' },
+      {
+        reference: 'seed-opening-credit',
+        amount: '25000.0000',
+        description: 'Opening merchant balance',
+      },
       { reference: 'seed-sale-001', amount: '8500.0000', description: 'Card payment settlement' },
       { reference: 'seed-sale-002', amount: '3200.0000', description: 'Transfer settlement' },
     ],
@@ -27,14 +31,26 @@ const DEMO_WALLETS: DemoWallet[] = [
   {
     ownerId: 'demo-vendor',
     credits: [
-      { reference: 'seed-vendor-opening', amount: '12000.0000', description: 'Vendor opening balance' },
-      { reference: 'seed-vendor-payout-in', amount: '4500.0000', description: 'Marketplace payout credit' },
+      {
+        reference: 'seed-vendor-opening',
+        amount: '12000.0000',
+        description: 'Vendor opening balance',
+      },
+      {
+        reference: 'seed-vendor-payout-in',
+        amount: '4500.0000',
+        description: 'Marketplace payout credit',
+      },
     ],
   },
   {
     ownerId: 'demo-escrow',
     credits: [
-      { reference: 'seed-escrow-deposit', amount: '8000.0000', description: 'Buyer escrow deposit' },
+      {
+        reference: 'seed-escrow-deposit',
+        amount: '8000.0000',
+        description: 'Buyer escrow deposit',
+      },
       { reference: 'seed-escrow-topup', amount: '1500.0000', description: 'Escrow top-up' },
     ],
   },
