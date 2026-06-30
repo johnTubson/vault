@@ -1,5 +1,6 @@
 import { Controller, Get, Post } from '@nestjs/common';
-import { ApiOperation, ApiTags } from '@nestjs/swagger';
+import { ApiOkResponse, ApiOperation, ApiTags } from '@nestjs/swagger';
+import { ReconciliationRunResponseDto } from './dto/reconciliation.dto';
 import { ReconciliationService } from './reconciliation.service';
 
 @ApiTags('reconciliation')
@@ -9,12 +10,14 @@ export class ReconciliationController {
 
   @Post('run')
   @ApiOperation({ summary: 'Run reconciliation manually' })
+  @ApiOkResponse({ type: ReconciliationRunResponseDto })
   run() {
     return this.reconciliationService.run();
   }
 
   @Get('reports/latest')
   @ApiOperation({ summary: 'Get the latest reconciliation report' })
+  @ApiOkResponse({ type: ReconciliationRunResponseDto })
   latestReport() {
     return this.reconciliationService.getLatestReport();
   }

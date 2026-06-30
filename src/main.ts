@@ -17,12 +17,16 @@ async function bootstrap() {
 
   const config = new DocumentBuilder()
     .setTitle('Vault API')
-    .setDescription('Payment ledger and reconciliation engine')
-    .setVersion('0.1.0')
-    .addTag('health')
-    .addTag('wallets')
-    .addTag('webhooks')
-    .addTag('payouts')
+    .setDescription(
+      'Fintech wallet ledger — double-entry accounting, idempotent webhooks, payout batches, reconciliation, and risk rules.',
+    )
+    .setVersion('1.0.0')
+    .addTag('health', 'Service health and readiness')
+    .addTag('wallets', 'Wallet CRUD, credits, holds, and balances')
+    .addTag('webhooks', 'Paystack mock webhook ingest')
+    .addTag('payouts', 'Payout batch lifecycle')
+    .addTag('reconciliation', 'Provider vs ledger matching')
+    .addTag('audit', 'Paginated audit event log')
     .build();
 
   const document = SwaggerModule.createDocument(app, config);

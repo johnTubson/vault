@@ -1,5 +1,6 @@
 import { Body, Controller, Headers, Post } from '@nestjs/common';
-import { ApiHeader, ApiOperation, ApiTags } from '@nestjs/swagger';
+import { ApiCreatedResponse, ApiHeader, ApiOperation, ApiTags } from '@nestjs/swagger';
+import { WebhookIngestResponseDto } from './dto/webhook-response.dto';
 import { WebhookService } from './webhook.service';
 
 @ApiTags('webhooks')
@@ -10,6 +11,7 @@ export class WebhookController {
   @Post('mock')
   @ApiOperation({ summary: 'Ingest a mock Paystack webhook (HMAC-SHA512 verified)' })
   @ApiHeader({ name: 'x-paystack-signature', required: true })
+  @ApiCreatedResponse({ type: WebhookIngestResponseDto })
   ingestMock(
     @Body() payload: Record<string, unknown>,
     @Headers('x-paystack-signature') signature: string | undefined,
