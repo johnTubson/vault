@@ -1,16 +1,47 @@
 import 'dotenv/config';
 import { PrismaPg } from '@prisma/adapter-pg';
-import { AccountType, PrismaClient, RiskAction, RiskRuleType } from '@prisma/client';
+import { AccountType, HoldStatus, PrismaClient, RiskAction, RiskRuleType } from '@prisma/client';
 
 const prisma = new PrismaClient({
   adapter: new PrismaPg({ connectionString: process.env.DATABASE_URL! }),
 });
 
-async function main() {
-  const ownerId = 'demo-user';
-  const currency = 'NGN';
+const currency = 'NGN';
 
-  const clearing = await prisma.account.upsert({
+interface DemoWallet {
+  ownerId: string;
+  credits: Array<{ reference: string; amount: string; description: string }>;
+  hold?: { amount: string; reference: string };
+}
+
+const DEMO_WALLETS: DemoWallet[] = [
+  {
+    ownerId: 'demo-merchant',
+    credits: [
+      { reference: 'seed-opening-credit', amount: '25000.0000', description: 'Opening merchant balance' },
+      { reference: 'seed-sale-001', amount: '8500.0000', description: 'Card payment settlement' },
+      { reference: 'seed-sale-002', amount: '3200.0000', description: 'Transfer settlement' },
+    ],
+    hold: { amount: '5000.0000', reference: 'seed-payout-reserve' },
+  },
+  {
+    ownerId: 'demo-vendor',
+    credits: [
+      { reference: 'seed-vendor-opening', amount: '12000.0000', description: 'Vendor opening balance' },
+      { reference: 'seed-vendor-payout-in', amount: '4500.0000', description: 'Marketplace payout credit' },
+    ],
+  },
+  {
+    ownerId: 'demo-escrow',
+    credits: [
+      { reference: 'seed-escrow-deposit', amount: '8000.0000', description: 'Buyer escrow deposit' },
+      { reference: 'seed-escrow-topup', amount: '1500.0000', description: 'Escrow top-up' },
+    ],
+  },
+];
+
+async function getOrCreateClearingAccount() {
+  return prisma.account.upsert({
     where: { code: 'SYSTEM:CLEARING' },
     update: {},
     create: {
@@ -20,15 +51,17 @@ async function main() {
       currency,
     },
   });
+}
 
+async function seedWallet(demo: DemoWallet, clearingAccountId: string) {
   let wallet = await prisma.wallet.findFirst({
-    where: { ownerId },
+    where: { ownerId: demo.ownerId },
     include: { account: true },
   });
 
   if (!wallet) {
     wallet = await prisma.wallet.create({
-      data: { ownerId, currency },
+      data: { ownerId: demo.ownerId, currency },
       include: { account: true },
     });
 
@@ -46,35 +79,58 @@ async function main() {
   }
 
   if (!wallet.account) {
-    throw new Error('Seed wallet is missing its liability account');
+    throw new Error(`Seed wallet ${demo.ownerId} is missing its liability account`);
   }
 
-  const existingEntry = await prisma.journalEntry.findFirst({
-    where: { walletId: wallet.id, reference: 'seed-opening-credit' },
-  });
-
-  if (!existingEntry) {
-    await prisma.journalEntry.create({
-      data: {
-        walletId: wallet.id,
-        reference: 'seed-opening-credit',
-        description: 'Seed demo credit',
-        lines: {
-          create: [
-            {
-              accountId: clearing.id,
-              debit: '2500.0000',
-              credit: '0.0000',
-            },
-            {
-              accountId: wallet.account.id,
-              debit: '0.0000',
-              credit: '2500.0000',
-            },
-          ],
-        },
-      },
+  for (const credit of demo.credits) {
+    const existingEntry = await prisma.journalEntry.findFirst({
+      where: { walletId: wallet.id, reference: credit.reference },
     });
+
+    if (!existingEntry) {
+      await prisma.journalEntry.create({
+        data: {
+          walletId: wallet.id,
+          reference: credit.reference,
+          description: credit.description,
+          lines: {
+            create: [
+              { accountId: clearingAccountId, debit: credit.amount, credit: '0.0000' },
+              { accountId: wallet.account.id, debit: '0.0000', credit: credit.amount },
+            ],
+          },
+        },
+      });
+    }
+  }
+
+  if (demo.hold) {
+    const existingHold = await prisma.hold.findFirst({
+      where: { walletId: wallet.id, reference: demo.hold.reference },
+    });
+
+    if (!existingHold) {
+      await prisma.hold.create({
+        data: {
+          walletId: wallet.id,
+          amount: demo.hold.amount,
+          reference: demo.hold.reference,
+          status: HoldStatus.ACTIVE,
+        },
+      });
+    }
+  }
+
+  return wallet;
+}
+
+async function main() {
+  const clearing = await getOrCreateClearingAccount();
+  const wallets = [];
+
+  for (const demo of DEMO_WALLETS) {
+    const wallet = await seedWallet(demo, clearing.id);
+    wallets.push({ ownerId: demo.ownerId, walletId: wallet.id });
   }
 
   await prisma.riskRule.upsert({
@@ -126,9 +182,12 @@ async function main() {
     },
   });
 
-  console.log(`Seeded wallet ${wallet.id} for ${ownerId} with sample journal entry`);
-  console.log('Seeded risk rules: max_single_credit (BLOCK), velocity_per_hour (FLAG)');
-  console.log('Seeded orphan provider settlement for reconciliation demo');
+  console.log('Demo wallets seeded:');
+  for (const { ownerId, walletId } of wallets) {
+    console.log(`  ${ownerId} → ${walletId}`);
+  }
+  console.log('Risk rules: max_single_credit (BLOCK), velocity_per_hour (FLAG)');
+  console.log('Orphan provider settlement seeded for reconciliation demo');
 }
 
 main()
