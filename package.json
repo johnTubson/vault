@@ -1,6 +1,6 @@
 {
   "name": "vault",
-  "version": "0.1.0",
+  "version": "1.0.0",
   "description": "Fintech wallet and payout ledger API — double-entry accounting, webhooks, reconciliation",
   "private": true,
   "license": "MIT",
