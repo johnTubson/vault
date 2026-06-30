@@ -1,5 +1,7 @@
 import { BadRequestException, Injectable } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
+import { journalEntryAmount } from '../risk/rule-engine';
+import { AuditService } from '../audit/audit.service';
 import { PrismaService } from '../../prisma/prisma.service';
 import { normalizePostingLines, PostingLineInput, PostingValidationError } from './posting.rules';
 
@@ -12,7 +14,10 @@ export interface PostJournalInput {
 
 @Injectable()
 export class LedgerService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly auditService: AuditService,
+  ) {}
 
   async post(input: PostJournalInput, tx?: Prisma.TransactionClient) {
     const client = tx ?? this.prisma;
@@ -33,7 +38,7 @@ export class LedgerService {
     }
 
     try {
-      return await client.journalEntry.create({
+      const entry = await client.journalEntry.create({
         data: {
           walletId: input.walletId,
           reference: input.reference,
@@ -44,11 +49,17 @@ export class LedgerService {
         },
         include: { lines: true },
       });
+
+      await this.auditService.logJournalPosted({
+        journalEntryId: entry.id,
+        walletId: input.walletId,
+        reference: input.reference,
+        amount: journalEntryAmount(entry.lines),
+      });
+
+      return entry;
     } catch (error) {
-      if (
-        error instanceof Prisma.PrismaClientKnownRequestError &&
-        error.code === 'P2002'
-      ) {
+      if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2002') {
         const existing = await client.journalEntry.findFirst({
           where: { walletId: input.walletId, reference: input.reference },
           include: { lines: true },

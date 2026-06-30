@@ -42,6 +42,32 @@ enum PayoutItemStatus {
   FAILED
 }
 
+enum RiskRuleType {
+  MAX_AMOUNT
+  VELOCITY_PER_HOUR
+}
+
+enum RiskAction {
+  ALLOW
+  BLOCK
+  FLAG
+}
+
+enum AuditEventType {
+  WEBHOOK_RECEIVED
+  WEBHOOK_PROCESSED
+  WEBHOOK_BLOCKED
+  WEBHOOK_FLAGGED
+  JOURNAL_POSTED
+  RECONCILIATION_RUN
+}
+
+enum ReconciliationDiscrepancyType {
+  MISSING_JOURNAL
+  MISSING_PROVIDER
+  AMOUNT_MISMATCH
+}
+
 model Wallet {
   id        String   @id @default(uuid())
   ownerId   String
@@ -178,4 +204,66 @@ model PayoutItem {
   batch PayoutBatch @relation(fields: [batchId], references: [id], onDelete: Cascade)
 
   @@index([batchId])
+}
+
+model RiskRule {
+  id        String       @id @default(uuid())
+  name      String       @unique
+  type      RiskRuleType
+  config    Json
+  action    RiskAction   @default(BLOCK)
+  enabled   Boolean      @default(true)
+  createdAt DateTime     @default(now())
+  updatedAt DateTime     @updatedAt
+}
+
+model RiskEvaluation {
+  id              String     @id @default(uuid())
+  providerEventId String?
+  walletId        String?
+  amount          Decimal?   @db.Decimal(19, 4)
+  decision        RiskAction
+  rulesTriggered  Json
+  createdAt       DateTime   @default(now())
+
+  @@index([walletId])
+  @@index([providerEventId])
+}
+
+model ProviderSettlement {
+  id          String   @id @default(uuid())
+  provider    String   @default("paystack")
+  providerRef String   @unique
+  journalRef  String
+  amount      Decimal  @db.Decimal(19, 4)
+  currency    String   @default("NGN")
+  source      String
+  settledAt   DateTime @default(now())
+  createdAt   DateTime @default(now())
+
+  @@index([journalRef])
+}
+
+model ReconciliationReport {
+  id               String   @id @default(uuid())
+  runAt            DateTime @default(now())
+  matchedCount     Int      @default(0)
+  discrepancyCount Int      @default(0)
+  report           Json
+
+  @@index([runAt])
+}
+
+model AuditEvent {
+  id         String         @id @default(uuid())
+  eventType  AuditEventType
+  entityType String?
+  entityId   String?
+  walletId   String?
+  payload    Json?
+  createdAt  DateTime       @default(now())
+
+  @@index([createdAt])
+  @@index([eventType])
+  @@index([walletId])
 }

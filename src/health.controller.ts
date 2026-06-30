@@ -11,12 +11,12 @@ export class HealthController {
       status: 'ok',
       timestamp: new Date().toISOString(),
       modules: {
-        ledger: 'pending',
-        wallet: 'pending',
-        webhook: 'pending',
-        payout: 'pending',
-        reconciliation: 'pending',
-        risk: 'pending',
+        ledger: 'ok',
+        wallet: 'ok',
+        webhook: 'ok',
+        payout: 'ok',
+        reconciliation: 'ok',
+        risk: 'ok',
       },
     };
   }

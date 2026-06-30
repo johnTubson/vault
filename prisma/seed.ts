@@ -1,6 +1,6 @@
 import 'dotenv/config';
 import { PrismaPg } from '@prisma/adapter-pg';
-import { AccountType, PrismaClient } from '@prisma/client';
+import { AccountType, PrismaClient, RiskAction, RiskRuleType } from '@prisma/client';
 
 const prisma = new PrismaClient({
   adapter: new PrismaPg({ connectionString: process.env.DATABASE_URL! }),
@@ -77,7 +77,58 @@ async function main() {
     });
   }
 
+  await prisma.riskRule.upsert({
+    where: { name: 'max_single_credit' },
+    update: {
+      config: { maxAmount: '50000.0000' },
+      action: RiskAction.BLOCK,
+      enabled: true,
+    },
+    create: {
+      name: 'max_single_credit',
+      type: RiskRuleType.MAX_AMOUNT,
+      config: { maxAmount: '50000.0000' },
+      action: RiskAction.BLOCK,
+      enabled: true,
+    },
+  });
+
+  await prisma.riskRule.upsert({
+    where: { name: 'velocity_per_hour' },
+    update: {
+      config: { maxCount: 10, windowHours: 1 },
+      action: RiskAction.FLAG,
+      enabled: true,
+    },
+    create: {
+      name: 'velocity_per_hour',
+      type: RiskRuleType.VELOCITY_PER_HOUR,
+      config: { maxCount: 10, windowHours: 1 },
+      action: RiskAction.FLAG,
+      enabled: true,
+    },
+  });
+
+  await prisma.providerSettlement.upsert({
+    where: { providerRef: 'seed-orphan-paystack-ref' },
+    update: {
+      journalRef: 'webhook:paystack:seed-orphan',
+      amount: '1500.0000',
+      source: 'seed_mismatch',
+    },
+    create: {
+      provider: 'paystack',
+      providerRef: 'seed-orphan-paystack-ref',
+      journalRef: 'webhook:paystack:seed-orphan',
+      amount: '1500.0000',
+      currency,
+      source: 'seed_mismatch',
+    },
+  });
+
   console.log(`Seeded wallet ${wallet.id} for ${ownerId} with sample journal entry`);
+  console.log('Seeded risk rules: max_single_credit (BLOCK), velocity_per_hour (FLAG)');
+  console.log('Seeded orphan provider settlement for reconciliation demo');
 }
 
 main()

@@ -1,7 +1,10 @@
 import { BadRequestException, Injectable, Logger } from '@nestjs/common';
 import { OutboxStatus, WebhookEventStatus } from '@prisma/client';
+import { toMoney } from '../../common/money';
 import { IdempotencyService } from '../../common/idempotency/idempotency.service';
 import { PrismaService } from '../../prisma/prisma.service';
+import { AuditService } from '../audit/audit.service';
+import { ReconciliationService } from '../reconciliation/reconciliation.service';
 import { WalletService } from '../wallet/wallet.service';
 import {
   extractWalletId,
@@ -20,6 +23,8 @@ export class WebhookProcessorService {
     private readonly prisma: PrismaService,
     private readonly walletService: WalletService,
     private readonly idempotency: IdempotencyService,
+    private readonly auditService: AuditService,
+    private readonly reconciliationService: ReconciliationService,
   ) {}
 
   async processOutbox(outboxId: string): Promise<void> {
@@ -52,7 +57,7 @@ export class WebhookProcessorService {
     try {
       const payload = parsePaystackPayload(outbox.payload);
       const walletId = extractWalletId(payload);
-      await this.processPaystackEvent(payload, walletId);
+      await this.processPaystackEvent(payload, outbox.webhookEventId, walletId);
 
       await this.prisma.$transaction([
         this.prisma.outboxMessage.update({
@@ -102,6 +107,7 @@ export class WebhookProcessorService {
 
   private async processPaystackEvent(
     payload: PaystackWebhookPayload,
+    webhookEventId: string,
     walletId?: string,
   ): Promise<void> {
     if (payload.event !== 'charge.success') {
@@ -121,7 +127,22 @@ export class WebhookProcessorService {
     const eventId = providerEventId(payload);
     const reference = webhookCreditReference(eventId);
     const amount = paystackAmountToMoney(payload.data.amount, payload.data.currency ?? 'NGN');
+    const providerRef = payload.data.reference ?? `paystack:${eventId}`;
 
-    await this.walletService.creditWallet(resolvedWalletId, amount, reference);
+    const credit = await this.walletService.creditWallet(resolvedWalletId, amount, reference);
+
+    await this.reconciliationService.recordWebhookSettlement({
+      providerRef,
+      journalRef: reference,
+      amount: toMoney(amount),
+      currency: payload.data.currency ?? 'NGN',
+    });
+
+    await this.auditService.logWebhookProcessed({
+      webhookEventId,
+      providerEventId: eventId,
+      walletId: resolvedWalletId,
+      journalEntryId: credit.journalEntryId,
+    });
   }
 }

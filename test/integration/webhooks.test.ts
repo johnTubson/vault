@@ -5,7 +5,10 @@ import Redis from 'ioredis';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { IdempotencyService } from '@/common/idempotency/idempotency.service';
 import { RedisService } from '@/common/redis/redis.module';
+import { AuditService } from '@/modules/audit/audit.service';
 import { LedgerService } from '@/modules/ledger/ledger.service';
+import { ReconciliationService } from '@/modules/reconciliation/reconciliation.service';
+import { RiskService } from '@/modules/risk/risk.service';
 import { WebhookProcessorService } from '@/modules/webhook/webhook.processor.service';
 import { WebhookService } from '@/modules/webhook/webhook.service';
 import { WalletService } from '@/modules/wallet/wallet.service';
@@ -34,9 +37,18 @@ describe('webhook integration', () => {
     const redisService = { client: redisClient } as RedisService;
     const idempotency = new IdempotencyService(redisService);
 
-    const ledgerService = new LedgerService(prisma);
+    const ledgerService = new LedgerService(prisma, new AuditService(prisma));
     walletService = new WalletService(prisma, ledgerService);
-    webhookProcessor = new WebhookProcessorService(prisma, walletService, idempotency);
+    const auditService = new AuditService(prisma);
+    const reconciliationService = new ReconciliationService(prisma, auditService);
+    const riskService = new RiskService(prisma, auditService);
+    webhookProcessor = new WebhookProcessorService(
+      prisma,
+      walletService,
+      idempotency,
+      auditService,
+      reconciliationService,
+    );
 
     const configService = {
       getOrThrow: (key: string) => {
@@ -50,7 +62,14 @@ describe('webhook integration', () => {
 
     queueAdd = vi.fn(async () => undefined);
     const queue = { add: queueAdd } as unknown as Queue;
-    webhookService = new WebhookService(prisma, configService, idempotency, queue);
+    webhookService = new WebhookService(
+      prisma,
+      configService,
+      idempotency,
+      riskService,
+      auditService,
+      queue,
+    );
   });
 
   afterAll(async () => {

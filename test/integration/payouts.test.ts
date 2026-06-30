@@ -1,7 +1,9 @@
 import { BadRequestException, ConflictException } from '@nestjs/common';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { AuditService } from '@/modules/audit/audit.service';
 import { LedgerService } from '@/modules/ledger/ledger.service';
 import { PayoutService } from '@/modules/payout/payout.service';
+import { ReconciliationService } from '@/modules/reconciliation/reconciliation.service';
 import { WalletService } from '@/modules/wallet/wallet.service';
 import { PrismaService } from '@/prisma/prisma.service';
 import { startTestContainers, stopTestContainers, TestContainers } from '@test/helpers/containers';
@@ -20,9 +22,11 @@ describe('payout batch integration', () => {
     prisma = new PrismaService();
     await prisma.onModuleInit();
 
-    const ledgerService = new LedgerService(prisma);
+    const auditService = new AuditService(prisma);
+    const ledgerService = new LedgerService(prisma, auditService);
     walletService = new WalletService(prisma, ledgerService);
-    payoutService = new PayoutService(prisma, walletService, ledgerService);
+    const reconciliationService = new ReconciliationService(prisma, auditService);
+    payoutService = new PayoutService(prisma, walletService, ledgerService, reconciliationService);
   });
 
   afterAll(async () => {

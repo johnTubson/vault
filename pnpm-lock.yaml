@@ -44,6 +44,9 @@ importers:
       class-validator:
         specifier: ^0.14.2
         version: 0.14.4
+      cron:
+        specifier: ^4.4.0
+        version: 4.4.0
       decimal.js:
         specifier: ^10.6.0
         version: 10.6.0
@@ -84,6 +87,9 @@ importers:
       '@testcontainers/redis':
         specifier: ^10.28.0
         version: 10.28.0
+      '@types/cron':
+        specifier: ^2.4.3
+        version: 2.4.3
       '@types/express':
         specifier: ^5.0.3
         version: 5.0.6
@@ -1286,6 +1292,10 @@ packages:
 
   '@types/cookiejar@2.1.5':
     resolution: {integrity: sha512-he+DHOWReW0nghN24E1WUqM0efK4kI9oTqDm6XmK8ZPe2djZ90BSNdGnIyCLzCPw7/pogPlGbzI2wHGGmi4O/Q==}
+
+  '@types/cron@2.4.3':
+    resolution: {integrity: sha512-ViRBkoZD9Rk0hGeMdd2GHGaOaZuH9mDmwsE5/Zo53Ftwcvh7h9VJc8lIt2wdgEwS4EW5lbtTX6vlE0idCLPOyA==}
+    deprecated: This is a stub types definition. cron provides its own type definitions, so you do not need this installed.
 
   '@types/deep-eql@4.0.2':
     resolution: {integrity: sha512-c9h9dVVMigMPc4bwTvC5dxqtqJZwQPePsWjPlpSOnojbor6pGqdk541lfA7AqFQr5pB1BRdq0juY9db81BwyFw==}
@@ -4686,6 +4696,10 @@ snapshots:
       '@types/node': 22.20.0
 
   '@types/cookiejar@2.1.5': {}
+
+  '@types/cron@2.4.3':
+    dependencies:
+      cron: 4.4.0
 
   '@types/deep-eql@4.0.2': {}
 

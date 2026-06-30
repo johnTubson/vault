@@ -3,9 +3,18 @@ import { ConfigService } from '@nestjs/config';
 import { InjectQueue } from '@nestjs/bullmq';
 import { OutboxStatus, Prisma, WebhookEventStatus } from '@prisma/client';
 import { Queue } from 'bullmq';
+import { toMoney } from '../../common/money';
 import { IdempotencyService } from '../../common/idempotency/idempotency.service';
 import { PrismaService } from '../../prisma/prisma.service';
-import { parsePaystackPayload, providerEventId, verifyPaystackSignature } from './paystack.adapter';
+import { AuditService } from '../audit/audit.service';
+import { RiskService } from '../risk/risk.service';
+import {
+  extractWalletId,
+  parsePaystackPayload,
+  paystackAmountToMoney,
+  providerEventId,
+  verifyPaystackSignature,
+} from './paystack.adapter';
 
 export const OUTBOX_QUEUE = 'outbox';
 
@@ -14,6 +23,7 @@ export interface WebhookIngestResult {
   duplicate: boolean;
   webhookEventId: string;
   outboxId?: string;
+  riskFlagged?: boolean;
 }
 
 @Injectable()
@@ -22,6 +32,8 @@ export class WebhookService {
     private readonly prisma: PrismaService,
     private readonly configService: ConfigService,
     private readonly idempotency: IdempotencyService,
+    private readonly riskService: RiskService,
+    private readonly auditService: AuditService,
     @InjectQueue(OUTBOX_QUEUE) private readonly outboxQueue: Queue,
   ) {}
 
@@ -34,6 +46,20 @@ export class WebhookService {
 
     const parsed = parsePaystackPayload(payload);
     const eventId = providerEventId(parsed);
+    const walletId = extractWalletId(parsed);
+    let riskFlagged = false;
+
+    if (parsed.event === 'charge.success') {
+      const amount = toMoney(
+        paystackAmountToMoney(parsed.data.amount, parsed.data.currency ?? 'NGN'),
+      );
+      const riskResult = await this.riskService.evaluateWebhook({
+        providerEventId: eventId,
+        walletId,
+        amount,
+      });
+      riskFlagged = riskResult.decision === 'FLAG';
+    }
 
     const existing = await this.prisma.webhookEvent.findUnique({
       where: { providerEventId: eventId },
@@ -72,11 +98,19 @@ export class WebhookService {
 
       await this.enqueueOutbox(outbox.id);
 
+      await this.auditService.logWebhookReceived({
+        webhookEventId: webhookEvent.id,
+        providerEventId: eventId,
+        walletId,
+        eventType: parsed.event,
+      });
+
       return {
         ok: true,
         duplicate: false,
         webhookEventId: webhookEvent.id,
         outboxId: outbox.id,
+        riskFlagged,
       };
     } catch (error) {
       if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2002') {

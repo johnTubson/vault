@@ -1,5 +1,6 @@
 import { BadRequestException } from '@nestjs/common';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { AuditService } from '@/modules/audit/audit.service';
 import { LedgerService } from '@/modules/ledger/ledger.service';
 import { WalletService } from '@/modules/wallet/wallet.service';
 import { PrismaService } from '@/prisma/prisma.service';
@@ -19,7 +20,7 @@ describe('wallet and ledger integration', () => {
     prisma = new PrismaService();
     await prisma.onModuleInit();
 
-    ledgerService = new LedgerService(prisma);
+    ledgerService = new LedgerService(prisma, new AuditService(prisma));
     walletService = new WalletService(prisma, ledgerService);
   });
 

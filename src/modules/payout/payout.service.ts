@@ -8,6 +8,7 @@ import { HoldStatus, PayoutBatchStatus, PayoutItemStatus, Prisma } from '@prisma
 import { getOrCreateClearingAccount } from '../../common/accounts';
 import { formatMoney, toMoney, ZERO } from '../../common/money';
 import { LedgerService } from '../ledger/ledger.service';
+import { ReconciliationService } from '../reconciliation/reconciliation.service';
 import { WalletService } from '../wallet/wallet.service';
 import { PrismaService } from '../../prisma/prisma.service';
 import { PayoutItemDto } from './dto/payout.dto';
@@ -18,6 +19,7 @@ export class PayoutService {
     private readonly prisma: PrismaService,
     private readonly walletService: WalletService,
     private readonly ledgerService: LedgerService,
+    private readonly reconciliationService: ReconciliationService,
   ) {}
 
   async createBatch(walletId: string, items: PayoutItemDto[]) {
@@ -185,6 +187,13 @@ export class PayoutService {
       await tx.payoutItem.updateMany({
         where: { batchId },
         data: { status: PayoutItemStatus.PAID, providerRef },
+      });
+
+      await this.reconciliationService.recordPayoutSettlement({
+        providerRef,
+        journalRef: reference,
+        amount: totalAmount,
+        currency: wallet.currency,
       });
     });
   }
