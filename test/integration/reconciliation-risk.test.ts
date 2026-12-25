@@ -13,7 +13,7 @@ import { WebhookProcessorService } from '@/modules/webhook/webhook.processor.ser
 import { WebhookService } from '@/modules/webhook/webhook.service';
 import { WalletService } from '@/modules/wallet/wallet.service';
 import { PrismaService } from '@/prisma/prisma.service';
-import { buildChargeSuccessPayload, signPaystackPayload } from '@test/helpers/webhook';
+import { buildChargeSuccessPayload, signPaystackPayload, toRawBody } from '@test/helpers/webhook';
 import { startTestContainers, stopTestContainers, TestContainers } from '@test/helpers/containers';
 import { applyMigrations } from '@test/helpers/migrate';
 import { RiskAction, RiskRuleType } from '@prisma/client';
@@ -91,10 +91,10 @@ describe('reconciliation and risk integration', () => {
 
   it('blocks over-limit webhook ingest', async () => {
     const wallet = await walletService.createWallet('risk-block', 'NGN');
-    const payload = buildChargeSuccessPayload(wallet.id, 9001, 6_000_000);
-    const signature = signPaystackPayload(payload, process.env.PAYSTACK_WEBHOOK_SECRET!);
+    const raw = toRawBody(buildChargeSuccessPayload(wallet.id, 9001, 6_000_000));
+    const signature = signPaystackPayload(raw, process.env.PAYSTACK_WEBHOOK_SECRET!);
 
-    await expect(webhookService.ingestPaystackMock(payload, signature)).rejects.toBeInstanceOf(
+    await expect(webhookService.ingestPaystackMock(raw, signature)).rejects.toBeInstanceOf(
       ForbiddenException,
     );
 
@@ -133,10 +133,10 @@ describe('reconciliation and risk integration', () => {
 
   it('records webhook and ledger events in the audit log', async () => {
     const wallet = await walletService.createWallet('audit-trail', 'NGN');
-    const payload = buildChargeSuccessPayload(wallet.id, 9002, 150000);
-    const signature = signPaystackPayload(payload, process.env.PAYSTACK_WEBHOOK_SECRET!);
+    const raw = toRawBody(buildChargeSuccessPayload(wallet.id, 9002, 150000));
+    const signature = signPaystackPayload(raw, process.env.PAYSTACK_WEBHOOK_SECRET!);
 
-    const ingest = await webhookService.ingestPaystackMock(payload, signature);
+    const ingest = await webhookService.ingestPaystackMock(raw, signature);
     await webhookProcessor.processOutbox(ingest.outboxId!);
 
     const audit = await auditService.listEvents({ walletId: wallet.id, limit: 50 });

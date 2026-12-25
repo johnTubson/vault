@@ -1,10 +1,12 @@
 import { ValidationPipe } from '@nestjs/common';
 import { NestFactory } from '@nestjs/core';
+import type { NestExpressApplication } from '@nestjs/platform-express';
 import { DocumentBuilder, SwaggerModule } from '@nestjs/swagger';
 import { AppModule } from './app.module';
 
 async function bootstrap() {
-  const app = await NestFactory.create(AppModule);
+  // rawBody: webhook HMAC must be computed over the exact bytes received.
+  const app = await NestFactory.create<NestExpressApplication>(AppModule, { rawBody: true });
 
   app.useGlobalPipes(
     new ValidationPipe({
@@ -20,7 +22,8 @@ async function bootstrap() {
     .setDescription(
       'Fintech wallet ledger — double-entry accounting, idempotent webhooks, payout batches, reconciliation, and risk rules.',
     )
-    .setVersion('1.0.0')
+    .setVersion('1.1.0')
+    .addApiKey({ type: 'apiKey', name: 'x-api-key', in: 'header' }, 'api-key')
     .addTag('health', 'Service health and readiness')
     .addTag('wallets', 'Wallet CRUD, credits, holds, and balances')
     .addTag('webhooks', 'Paystack mock webhook ingest')

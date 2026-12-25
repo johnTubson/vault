@@ -25,6 +25,7 @@ export async function startTestContainers(): Promise<TestContainers> {
   process.env.DATABASE_URL = databaseUrl;
   process.env.REDIS_URL = redisUrl;
   process.env.PAYSTACK_WEBHOOK_SECRET = 'demo-secret-change-me';
+  process.env.API_KEY = 'vault-test-api-key';
 
   return { postgres, redis, databaseUrl, redisUrl };
 }

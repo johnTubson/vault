@@ -267,3 +267,17 @@ model AuditEvent {
   @@index([eventType])
   @@index([walletId])
 }
+
+model IdempotencyRecord {
+  id           String   @id @default(uuid())
+  key          String
+  scope        String
+  requestHash  String
+  statusCode   Int?
+  responseBody Json?
+  createdAt    DateTime @default(now())
+  expiresAt    DateTime
+
+  @@unique([key, scope])
+  @@index([expiresAt])
+}

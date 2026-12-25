@@ -7,6 +7,7 @@ describe('vault bootstrap', () => {
       DATABASE_URL: 'postgresql://vault:vault@localhost:5433/vault',
       REDIS_URL: 'redis://localhost:6380',
       PAYSTACK_WEBHOOK_SECRET: 'demo-secret-change-me',
+      API_KEY: 'vault-demo-api-key-change-me',
     });
 
     expect(env.PORT).toBe(3000);

@@ -1,5 +1,13 @@
-import { Body, Controller, Headers, Post } from '@nestjs/common';
-import { ApiCreatedResponse, ApiHeader, ApiOperation, ApiTags } from '@nestjs/swagger';
+import {
+  BadRequestException,
+  Controller,
+  Headers,
+  Post,
+  Req,
+  type RawBodyRequest,
+} from '@nestjs/common';
+import { ApiBody, ApiCreatedResponse, ApiHeader, ApiOperation, ApiTags } from '@nestjs/swagger';
+import type { Request } from 'express';
 import { WebhookIngestResponseDto } from './dto/webhook-response.dto';
 import { WebhookService } from './webhook.service';
 
@@ -11,11 +19,19 @@ export class WebhookController {
   @Post('mock')
   @ApiOperation({ summary: 'Ingest a mock Paystack webhook (HMAC-SHA512 verified)' })
   @ApiHeader({ name: 'x-paystack-signature', required: true })
+  @ApiBody({
+    schema: { type: 'object' },
+    description: 'Paystack event JSON; the signature covers these exact bytes',
+  })
   @ApiCreatedResponse({ type: WebhookIngestResponseDto })
   ingestMock(
-    @Body() payload: Record<string, unknown>,
+    @Req() req: RawBodyRequest<Request>,
     @Headers('x-paystack-signature') signature: string | undefined,
   ) {
-    return this.webhookService.ingestPaystackMock(payload, signature);
+    if (!req.rawBody) {
+      throw new BadRequestException('Raw request body unavailable');
+    }
+
+    return this.webhookService.ingestPaystackMock(req.rawBody, signature);
   }
 }

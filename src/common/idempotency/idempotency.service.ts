@@ -16,11 +16,29 @@ export class IdempotencyService {
     return value === '1';
   }
 
+  /**
+   * Atomically claim a key. Returns true if this caller won the claim.
+   */
+  async tryClaim(
+    namespace: string,
+    id: string,
+    ttlSeconds = DEFAULT_TTL_SECONDS,
+  ): Promise<boolean> {
+    const result = await this.redis.client.set(
+      this.key(namespace, id),
+      '1',
+      'EX',
+      ttlSeconds,
+      'NX',
+    );
+    return result === 'OK';
+  }
+
   async markProcessed(
     namespace: string,
     id: string,
     ttlSeconds = DEFAULT_TTL_SECONDS,
   ): Promise<void> {
-    await this.redis.client.set(this.key(namespace, id), '1', 'EX', ttlSeconds);
+    await this.tryClaim(namespace, id, ttlSeconds);
   }
 }

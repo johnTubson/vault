@@ -10,6 +10,7 @@ export const envSchema = z.object({
     }),
   REDIS_URL: z.string().startsWith('redis://'),
   PAYSTACK_WEBHOOK_SECRET: z.string().min(8),
+  API_KEY: z.string().min(8),
   BULLMQ_PREFIX: z.string().min(1).default('vault'),
   RECONCILIATION_CRON: z.string().min(1).default('0 2 * * *'),
   LOG_LEVEL: z.enum(['debug', 'info', 'warn', 'error']).default('info'),
