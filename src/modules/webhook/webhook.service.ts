@@ -171,7 +171,7 @@ export class WebhookService {
       'process-outbox',
       { outboxId },
       {
-        jobId: `outbox:${outboxId}`,
+        jobId: `outbox-${outboxId}`,
         attempts: 3,
         backoff: { type: 'exponential', delay: 1000 },
         removeOnComplete: true,
