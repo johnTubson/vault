@@ -1,9 +1,19 @@
-import { Controller, Get, Post } from '@nestjs/common';
-import { ApiOkResponse, ApiOperation, ApiTags } from '@nestjs/swagger';
+import { Controller, Get, Post, UseGuards } from '@nestjs/common';
+import {
+  ApiOkResponse,
+  ApiOperation,
+  ApiSecurity,
+  ApiTags,
+  ApiUnauthorizedResponse,
+} from '@nestjs/swagger';
+import { ApiKeyGuard } from '../../common/auth/api-key.guard';
 import { ReconciliationRunResponseDto } from './dto/reconciliation.dto';
 import { ReconciliationService } from './reconciliation.service';
 
 @ApiTags('reconciliation')
+@ApiSecurity('api-key')
+@ApiUnauthorizedResponse({ description: 'Missing or invalid API key' })
+@UseGuards(ApiKeyGuard)
 @Controller('reconciliation')
 export class ReconciliationController {
   constructor(private readonly reconciliationService: ReconciliationService) {}

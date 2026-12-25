@@ -21,6 +21,7 @@ async function bootstrap() {
       'Fintech wallet ledger — double-entry accounting, idempotent webhooks, payout batches, reconciliation, and risk rules.',
     )
     .setVersion('1.0.0')
+    .addApiKey({ type: 'apiKey', name: 'x-api-key', in: 'header' }, 'api-key')
     .addTag('health', 'Service health and readiness')
     .addTag('wallets', 'Wallet CRUD, credits, holds, and balances')
     .addTag('webhooks', 'Paystack mock webhook ingest')
