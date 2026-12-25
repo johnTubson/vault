@@ -106,32 +106,15 @@ export class WalletService {
     tx?: Prisma.TransactionClient,
   ) {
     const amount = toMoney(amountInput);
-    const client = tx ?? this.prisma;
-    const { wallet, account } = await this.findWalletWithAccount(walletId, client);
-    const available = await this.getAvailableBalance(wallet.id, account.id, tx);
 
-    if (available.lt(amount)) {
-      throw new BadRequestException(
-        `Insufficient available balance: available=${formatMoney(available)} requested=${formatMoney(amount)}`,
-      );
+    if (tx) {
+      return this.createHoldInTx(tx, walletId, amount, reference);
     }
 
-    const hold = await client.hold.create({
-      data: {
-        walletId: wallet.id,
-        amount,
-        reference,
-        status: HoldStatus.ACTIVE,
-      },
+    return this.prisma.$transaction(async (inner) => {
+      await this.lockWallet(inner, walletId);
+      return this.createHoldInTx(inner, walletId, amount, reference);
     });
-
-    return {
-      holdId: hold.id,
-      walletId,
-      amount: formatMoney(amount),
-      reference: hold.reference,
-      status: hold.status,
-    };
   }
 
   async releaseHold(holdId: string, tx?: Prisma.TransactionClient) {
@@ -160,6 +143,49 @@ export class WalletService {
       amount: formatMoney(released.amount),
       status: released.status,
       releasedAt: released.releasedAt,
+    };
+  }
+
+  async lockWallet(tx: Prisma.TransactionClient, walletId: string): Promise<void> {
+    const rows = await tx.$queryRaw<Array<{ id: string }>>`
+      SELECT id FROM "Wallet" WHERE id = ${walletId} FOR UPDATE
+    `;
+
+    if (rows.length === 0) {
+      throw new NotFoundException(`Wallet ${walletId} not found`);
+    }
+  }
+
+  private async createHoldInTx(
+    tx: Prisma.TransactionClient,
+    walletId: string,
+    amount: Prisma.Decimal,
+    reference?: string,
+  ) {
+    const { wallet, account } = await this.findWalletWithAccount(walletId, tx);
+    const available = await this.getAvailableBalance(wallet.id, account.id, tx);
+
+    if (available.lt(amount)) {
+      throw new BadRequestException(
+        `Insufficient available balance: available=${formatMoney(available)} requested=${formatMoney(amount)}`,
+      );
+    }
+
+    const hold = await tx.hold.create({
+      data: {
+        walletId: wallet.id,
+        amount,
+        reference,
+        status: HoldStatus.ACTIVE,
+      },
+    });
+
+    return {
+      holdId: hold.id,
+      walletId,
+      amount: formatMoney(amount),
+      reference: hold.reference,
+      status: hold.status,
     };
   }
 

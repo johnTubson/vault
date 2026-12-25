@@ -35,6 +35,7 @@ export class PayoutService {
     }
 
     return this.prisma.$transaction(async (tx) => {
+      await this.walletService.lockWallet(tx, walletId);
       const { wallet, account } = await this.findWalletWithAccount(walletId, tx);
       const available = await this.walletService.getAvailableBalance(wallet.id, account.id, tx);
 
@@ -99,14 +100,18 @@ export class PayoutService {
 
     const providerRef = `MOCK-PAY-${batch.id.slice(0, 8).toUpperCase()}`;
 
-    await this.prisma.payoutBatch.update({
-      where: { id: batchId },
+    const claimed = await this.prisma.payoutBatch.updateMany({
+      where: { id: batchId, status: PayoutBatchStatus.DRAFT },
       data: {
         status: PayoutBatchStatus.SUBMITTED,
         providerRef,
         submittedAt: new Date(),
       },
     });
+
+    if (claimed.count === 0) {
+      throw new ConflictException(`Payout batch ${batchId} is not in draft status`);
+    }
 
     try {
       await this.settleBatch(batchId, batch.walletId, batch.holdId, batch.totalAmount, providerRef);

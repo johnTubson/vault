@@ -119,4 +119,29 @@ describe('payout batch integration', () => {
       ConflictException,
     );
   });
+
+  it('rejects concurrent submit of the same draft batch', async () => {
+    const wallet = await walletService.createWallet('payout-double-submit', 'NGN');
+    await walletService.creditWallet(wallet.id, '1000.0000', 'double-submit-credit');
+
+    const batch = await payoutService.createBatch(wallet.id, [
+      { beneficiary: 'acct-once', amount: '100.0000' },
+    ]);
+
+    const results = await Promise.allSettled([
+      payoutService.submitBatch(batch.batchId),
+      payoutService.submitBatch(batch.batchId),
+    ]);
+
+    const fulfilled = results.filter((result) => result.status === 'fulfilled');
+    const rejected = results.filter((result) => result.status === 'rejected');
+
+    expect(fulfilled.length).toBeGreaterThanOrEqual(1);
+    expect(rejected.length).toBeGreaterThanOrEqual(1);
+
+    const entries = await prisma.journalEntry.count({
+      where: { walletId: wallet.id, reference: `payout-batch:${batch.batchId}` },
+    });
+    expect(entries).toBe(1);
+  });
 });
