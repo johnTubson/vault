@@ -40,6 +40,12 @@ describe('paystack adapter', () => {
     expect(paystackAmountToMoney(15050, 'NGN')).toBe('150.5000');
   });
 
+  it('converts minor units without floating point division', () => {
+    expect(paystackAmountToMoney(1)).toBe('0.0100');
+    expect(paystackAmountToMoney(999999999999)).toBe('9999999999.9900');
+    expect(() => paystackAmountToMoney(10.5)).toThrow(UnauthorizedException);
+  });
+
   it('parses charge.success payloads and builds idempotent references', () => {
     const payload = buildChargeSuccessPayload('wallet-id', 999);
     const parsed = parsePaystackPayload(payload);

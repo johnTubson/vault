@@ -1,7 +1,8 @@
 import { createHmac, timingSafeEqual } from 'node:crypto';
 import { BadRequestException, UnauthorizedException } from '@nestjs/common';
+import Decimal from 'decimal.js';
 import { z } from 'zod';
-import { formatMoney, toMoney } from '../../common/money';
+import { formatMoney, MONEY_SCALE, toMoney } from '../../common/money';
 
 // amount and metadata vary by event type (metadata can be null, '' or an object), so they are
 // checked where charge.success needs them. Other signed events must still be accepted.
@@ -70,14 +71,14 @@ const MINOR_UNITS_PER_MAJOR = 100;
 export function paystackAmountToMoney(amountInMinorUnits: unknown, _currency = 'NGN'): string {
   if (
     typeof amountInMinorUnits !== 'number' ||
-    !Number.isFinite(amountInMinorUnits) ||
+    !Number.isInteger(amountInMinorUnits) ||
     amountInMinorUnits <= 0
   ) {
     throw new UnauthorizedException('Invalid Paystack amount');
   }
 
-  const majorUnits = amountInMinorUnits / MINOR_UNITS_PER_MAJOR;
-  return formatMoney(toMoney(majorUnits.toFixed(4)));
+  const majorUnits = new Decimal(amountInMinorUnits).div(MINOR_UNITS_PER_MAJOR);
+  return formatMoney(toMoney(majorUnits.toFixed(MONEY_SCALE)));
 }
 
 export function providerEventId(payload: PaystackWebhookPayload): string {
