@@ -1,7 +1,11 @@
 import { createHmac } from 'node:crypto';
 
-export function signPaystackPayload(payload: unknown, secret: string): string {
-  return createHmac('sha512', secret).update(JSON.stringify(payload)).digest('hex');
+export function toRawBody(payload: unknown): Buffer {
+  return Buffer.from(JSON.stringify(payload), 'utf8');
+}
+
+export function signPaystackPayload(rawBody: Buffer | string, secret: string): string {
+  return createHmac('sha512', secret).update(rawBody).digest('hex');
 }
 
 export function buildChargeSuccessPayload(

@@ -13,7 +13,7 @@ import { WebhookProcessorService } from '@/modules/webhook/webhook.processor.ser
 import { OUTBOX_QUEUE, WebhookService } from '@/modules/webhook/webhook.service';
 import { WalletService } from '@/modules/wallet/wallet.service';
 import { PrismaService } from '@/prisma/prisma.service';
-import { buildChargeSuccessPayload, signPaystackPayload } from '@test/helpers/webhook';
+import { buildChargeSuccessPayload, signPaystackPayload, toRawBody } from '@test/helpers/webhook';
 import { startTestContainers, stopTestContainers, TestContainers } from '@test/helpers/containers';
 import { applyMigrations } from '@test/helpers/migrate';
 
@@ -80,19 +80,19 @@ describe('webhook integration', () => {
 
   it('rejects invalid webhook signatures with 401', async () => {
     const wallet = await walletService.createWallet('webhook-invalid-sig', 'NGN');
-    const payload = buildChargeSuccessPayload(wallet.id, 111);
+    const raw = toRawBody(buildChargeSuccessPayload(wallet.id, 111));
 
     await expect(
-      webhookService.ingestPaystackMock(payload, 'invalid-signature'),
+      webhookService.ingestPaystackMock(raw, 'invalid-signature'),
     ).rejects.toBeInstanceOf(UnauthorizedException);
   });
 
   it('processes charge.success and credits wallet once', async () => {
     const wallet = await walletService.createWallet('webhook-credit', 'NGN');
-    const payload = buildChargeSuccessPayload(wallet.id, 222, 250000);
-    const signature = signPaystackPayload(payload, process.env.PAYSTACK_WEBHOOK_SECRET!);
+    const raw = toRawBody(buildChargeSuccessPayload(wallet.id, 222, 250000));
+    const signature = signPaystackPayload(raw, process.env.PAYSTACK_WEBHOOK_SECRET!);
 
-    const first = await webhookService.ingestPaystackMock(payload, signature);
+    const first = await webhookService.ingestPaystackMock(raw, signature);
     expect(first.duplicate).toBe(false);
     expect(first.outboxId).toBeDefined();
 
@@ -101,7 +101,7 @@ describe('webhook integration', () => {
     const afterFirst = await walletService.getBalance(wallet.id);
     expect(afterFirst.ledgerBalance).toBe('2500.0000');
 
-    const second = await webhookService.ingestPaystackMock(payload, signature);
+    const second = await webhookService.ingestPaystackMock(raw, signature);
     expect(second.duplicate).toBe(true);
 
     await webhookProcessor.processOutbox(first.outboxId!);
@@ -112,12 +112,12 @@ describe('webhook integration', () => {
 
   it('handles concurrent duplicate ingest safely', async () => {
     const wallet = await walletService.createWallet('webhook-concurrent', 'NGN');
-    const payload = buildChargeSuccessPayload(wallet.id, 444, 50000);
-    const signature = signPaystackPayload(payload, process.env.PAYSTACK_WEBHOOK_SECRET!);
+    const raw = toRawBody(buildChargeSuccessPayload(wallet.id, 444, 50000));
+    const signature = signPaystackPayload(raw, process.env.PAYSTACK_WEBHOOK_SECRET!);
 
     const [first, second] = await Promise.all([
-      webhookService.ingestPaystackMock(payload, signature),
-      webhookService.ingestPaystackMock(payload, signature),
+      webhookService.ingestPaystackMock(raw, signature),
+      webhookService.ingestPaystackMock(raw, signature),
     ]);
 
     expect(first.ok).toBe(true);
@@ -132,10 +132,10 @@ describe('webhook integration', () => {
 
   it('marks failed processing for retry and succeeds on reprocess', async () => {
     const wallet = await walletService.createWallet('webhook-retry', 'NGN');
-    const payload = buildChargeSuccessPayload(wallet.id, 333, 100000);
-    const signature = signPaystackPayload(payload, process.env.PAYSTACK_WEBHOOK_SECRET!);
+    const raw = toRawBody(buildChargeSuccessPayload(wallet.id, 333, 100000));
+    const signature = signPaystackPayload(raw, process.env.PAYSTACK_WEBHOOK_SECRET!);
 
-    const ingest = await webhookService.ingestPaystackMock(payload, signature);
+    const ingest = await webhookService.ingestPaystackMock(raw, signature);
     expect(ingest.outboxId).toBeDefined();
 
     const creditSpy = vi
@@ -168,10 +168,10 @@ describe('webhook integration', () => {
 
   it('re-enqueues FAILED outbox on duplicate ingest', async () => {
     const wallet = await walletService.createWallet('webhook-reenqueue', 'NGN');
-    const payload = buildChargeSuccessPayload(wallet.id, 555, 50000);
-    const signature = signPaystackPayload(payload, process.env.PAYSTACK_WEBHOOK_SECRET!);
+    const raw = toRawBody(buildChargeSuccessPayload(wallet.id, 555, 50000));
+    const signature = signPaystackPayload(raw, process.env.PAYSTACK_WEBHOOK_SECRET!);
 
-    const ingest = await webhookService.ingestPaystackMock(payload, signature);
+    const ingest = await webhookService.ingestPaystackMock(raw, signature);
     queueAdd.mockClear();
 
     vi.spyOn(walletService, 'creditWallet').mockRejectedValueOnce(new Error('processing failed'));
@@ -179,7 +179,7 @@ describe('webhook integration', () => {
       'processing failed',
     );
 
-    await webhookService.ingestPaystackMock(payload, signature);
+    await webhookService.ingestPaystackMock(raw, signature);
 
     expect(queueAdd).toHaveBeenCalledWith(
       'process-outbox',
@@ -194,10 +194,10 @@ describe('webhook integration', () => {
 
     try {
       const wallet = await walletService.createWallet('webhook-real-queue', 'NGN');
-      const payload = buildChargeSuccessPayload(wallet.id, 666, 50000);
-      const signature = signPaystackPayload(payload, process.env.PAYSTACK_WEBHOOK_SECRET!);
+      const raw = toRawBody(buildChargeSuccessPayload(wallet.id, 666, 50000));
+      const signature = signPaystackPayload(raw, process.env.PAYSTACK_WEBHOOK_SECRET!);
 
-      const ingest = await webhookService.ingestPaystackMock(payload, signature);
+      const ingest = await webhookService.ingestPaystackMock(raw, signature);
 
       const jobs = await queue.getJobs(['waiting']);
       expect(jobs.map((job) => job.data)).toEqual([{ outboxId: ingest.outboxId }]);

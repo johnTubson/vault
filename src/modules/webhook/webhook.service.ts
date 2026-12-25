@@ -10,6 +10,7 @@ import { AuditService } from '../audit/audit.service';
 import { RiskService } from '../risk/risk.service';
 import {
   extractWalletId,
+  parseJsonBody,
   parsePaystackPayload,
   paystackAmountToMoney,
   providerEventId,
@@ -38,13 +39,13 @@ export class WebhookService {
   ) {}
 
   async ingestPaystackMock(
-    payload: unknown,
+    rawBody: Buffer,
     signature: string | undefined,
   ): Promise<WebhookIngestResult> {
     const secret = this.configService.getOrThrow<string>('PAYSTACK_WEBHOOK_SECRET');
-    verifyPaystackSignature(payload, signature, secret);
+    verifyPaystackSignature(rawBody, signature, secret);
 
-    const parsed = parsePaystackPayload(payload);
+    const parsed = parsePaystackPayload(parseJsonBody(rawBody));
     const eventId = providerEventId(parsed);
     const walletId = extractWalletId(parsed);
     let riskFlagged = false;
